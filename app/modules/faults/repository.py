@@ -7,7 +7,9 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
+from app.core.db import escape_like
 from app.models.domain import AIAnalysis, AnalysisStatus, Equipment, FaultAttachment, FaultReport
 
 
@@ -17,11 +19,23 @@ def build_critical_fault_predicate(organization_id: uuid.UUID) -> ColumnElement[
     Critical fault = submitted report with danger_flag=true OR latest ready analysis
     whose structured_result->>'risk_level' == 'critical'.
     """
+    latest_attempt_alias = aliased(AIAnalysis)
+    latest_ready_attempt = (
+        select(func.max(latest_attempt_alias.attempt_no))
+        .where(
+            latest_attempt_alias.organization_id == organization_id,
+            latest_attempt_alias.fault_id == FaultReport.id,
+            latest_attempt_alias.status == AnalysisStatus.READY.value,
+        )
+        .correlate(FaultReport)
+        .scalar_subquery()
+    )
     latest_critical = exists(
         select(1).where(
             AIAnalysis.organization_id == organization_id,
             AIAnalysis.fault_id == FaultReport.id,
             AIAnalysis.status == AnalysisStatus.READY.value,
+            AIAnalysis.attempt_no == latest_ready_attempt,
             AIAnalysis.structured_result["risk_level"].astext == "critical",
         )
     )
@@ -51,12 +65,12 @@ async def list_faults(
     if critical_only:
         filters.append(build_critical_fault_predicate(organization_id))
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         filters.append(
             or_(
-                FaultReport.symptoms.ilike(pattern),
-                Equipment.equipment_code.ilike(pattern),
-                Equipment.name.ilike(pattern),
+                FaultReport.symptoms.ilike(pattern, escape="\\"),
+                Equipment.equipment_code.ilike(pattern, escape="\\"),
+                Equipment.name.ilike(pattern, escape="\\"),
             )
         )
 

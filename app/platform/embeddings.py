@@ -81,13 +81,16 @@ class GeminiEmbeddingProvider:
         last_exc: Exception | None = None
         for attempt in range(3):
             try:
-                response = await client.aio.models.embed_content(
-                    model=self._model,
-                    contents=cast(types.ContentListUnion, batch),
-                    config=types.EmbedContentConfig(
-                        task_type=task_type,
-                        output_dimensionality=self._dimensions,
+                response = await asyncio.wait_for(
+                    client.aio.models.embed_content(
+                        model=self._model,
+                        contents=cast(types.ContentListUnion, batch),
+                        config=types.EmbedContentConfig(
+                            task_type=task_type,
+                            output_dimensionality=self._dimensions,
+                        ),
                     ),
+                    timeout=30.0,
                 )
                 embeddings = response.embeddings or []
                 if len(embeddings) != len(batch):
@@ -110,11 +113,19 @@ class GeminiEmbeddingProvider:
             except Exception as exc:
                 last_exc = exc
                 err_text = str(exc).lower()
-                is_transient = (
-                    "429" in err_text
-                    or "quota" in err_text
-                    or "resource_exhausted" in err_text
-                    or "503" in err_text
+                is_transient = isinstance(exc, TimeoutError) or any(
+                    tok in err_text
+                    for tok in (
+                        "429",
+                        "500",
+                        "502",
+                        "503",
+                        "504",
+                        "quota",
+                        "resource_exhausted",
+                        "timeout",
+                        "timed out",
+                    )
                 )
                 if is_transient and attempt < 2:
                     await asyncio.sleep(1.5 * (attempt + 1))

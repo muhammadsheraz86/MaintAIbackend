@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +47,7 @@ from app.pipeline.prompts.registry import (
     build_observer_prompt,
     build_reasoner_prompt,
     build_repair_prompt,
+    build_thorough_verify_prompt,
 )
 from app.pipeline.readings import analyze_readings
 from app.platform.embeddings import EmbeddingProvider
@@ -70,13 +72,23 @@ class PipelineDeps:
     clock: Clock
 
 
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+
+
 def _parse_json_object(raw_text: str) -> dict[str, Any]:
     cleaned = raw_text.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`")
-        if cleaned.startswith("json"):
-            cleaned = cleaned[4:].strip()
-    parsed = json.loads(cleaned)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        fence_match = _JSON_FENCE_RE.search(cleaned)
+        if fence_match:
+            parsed = json.loads(fence_match.group(1))
+        else:
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start == -1 or end <= start:
+                raise
+            parsed = json.loads(cleaned[start : end + 1])
     if not isinstance(parsed, dict):
         raise ValueError("Expected JSON object from model")
     return parsed
@@ -248,7 +260,7 @@ async def run_analysis_pipeline(
                 if deps.settings.ai_vision_mode == "per_image":
                     obs_sem = asyncio.Semaphore(2)
 
-                    async def _observe_one(one: ImagePayload) -> ObserverResult:
+                    async def _observe_one(one: ImagePayload) -> tuple[str, str, ObserverResult]:
                         async with obs_sem:
                             res = await deps.llm.observe_images(
                                 images=[one],
@@ -260,13 +272,19 @@ async def run_analysis_pipeline(
                                 ),
                                 json_schema=OBSERVER_JSON_SCHEMA,
                             )
-                            return ObserverResult.model_validate(_parse_json_object(res.text))
+                            return (
+                                res.provider,
+                                res.model,
+                                ObserverResult.model_validate(_parse_json_object(res.text)),
+                            )
 
                     per_results = await asyncio.gather(*[_observe_one(p) for p in payloads])
                     merged_obs: list[VisualObservation] = []
                     cannot_det: list[str] = []
                     ocr_all: list[str] = []
-                    for pr in per_results:
+                    for prov, mod, pr in per_results:
+                        analysis.provider = prov
+                        analysis.observer_model = mod
                         for item in pr.observations:
                             merged_obs.append(
                                 item.model_copy(update={"obs_id": f"OBS_{len(merged_obs)}"})
@@ -334,6 +352,8 @@ async def run_analysis_pipeline(
                         ),
                         json_schema=OBSERVER_JSON_SCHEMA,
                     )
+                    analysis.provider = zoom_call.provider
+                    analysis.observer_model = zoom_call.model
                     zoom_parsed = ObserverResult.model_validate(_parse_json_object(zoom_call.text))
                     base_idx = len(observer_result.observations)
                     merged = [
@@ -444,15 +464,17 @@ async def run_analysis_pipeline(
                     q_vecs = await deps.embedder.embed_texts(
                         [rag_query], task_type="RETRIEVAL_QUERY"
                     )
-                    manual_hits = await hybrid_search_chunks(
-                        session,
-                        organization_id=organization_id,
-                        query_text=rag_query,
-                        query_embedding=q_vecs[0],
-                        equipment_id=equipment.id,
-                        equipment_category=equipment.category,
-                        top_n=5,
-                    )
+                    # Isolate retrieval inside a SAVEPOINT so DB errors never abort the pipeline tx.
+                    async with session.begin_nested():
+                        manual_hits = await hybrid_search_chunks(
+                            session,
+                            organization_id=organization_id,
+                            query_text=rag_query,
+                            query_embedding=q_vecs[0],
+                            equipment_id=equipment.id,
+                            equipment_category=equipment.category,
+                            top_n=5,
+                        )
                 except Exception as exc:
                     logger.warning("rag_retrieval_skipped", error=type(exc).__name__)
                     manual_hits = []
@@ -575,6 +597,36 @@ async def run_analysis_pipeline(
                     allowed_manual_chunks=allowed_manual_chunks,
                     input_text_corpus=input_corpus,
                 )
+
+            if outcome.passed and outcome.result is not None and analysis.mode == "thorough":
+                # Optional thorough mode: lightweight claim-verification pass, re-guarded.
+                try:
+                    verify_prompt = build_thorough_verify_prompt(
+                        base_prompt=reason_prompt,
+                        draft_result=outcome.result.model_dump(mode="json"),
+                    )
+                    verify_call = await deps.llm.reason_json(
+                        system_instruction=REASONER_SYSTEM_INSTRUCTION,
+                        prompt=verify_prompt,
+                        json_schema=REASONER_JSON_SCHEMA,
+                    )
+                    verified_outcome = validate_and_enforce_analysis(
+                        raw_payload=_parse_json_object(verify_call.text),
+                        analysis_id=str(analysis.id),
+                        fault_id=str(fault.id),
+                        model_version=f"{verify_call.provider}:{verify_call.model}",
+                        generated_at=deps.clock.now_utc(),
+                        danger_flag=fault.danger_flag,
+                        allowed_evidence_refs=allowed_refs,
+                        allowed_manual_chunks=allowed_manual_chunks,
+                        input_text_corpus=input_corpus,
+                    )
+                    if verified_outcome.passed and verified_outcome.result is not None:
+                        outcome = verified_outcome
+                        analysis.provider = verify_call.provider
+                        analysis.reasoner_model = verify_call.model
+                except Exception as exc:
+                    logger.warning("thorough_verify_pass_skipped", error=type(exc).__name__)
 
             timings["validating"] = int((time.perf_counter() - t0) * 1000)
 

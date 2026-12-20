@@ -83,12 +83,20 @@ async def invite_member(
         return InviteMemberResponse.model_validate(replay.response_body), True
 
     normalized_email = str(payload.email).strip().lower()
-    existing_active = await repository.find_active_member_by_email(
+    existing_member = await repository.find_member_by_email(
         session,
         organization_id=tenant.organization_id,
         email=normalized_email,
     )
-    if existing_active is not None:
+    if existing_member is not None:
+        if existing_member.status == MemberStatus.REVOKED.value:
+            raise AppError(
+                code=ErrorCode.CONFLICT,
+                message=(
+                    "A member with this email was previously revoked from this organization "
+                    "and cannot be re-invited via pending invite claim"
+                ),
+            )
         raise AppError(
             code=ErrorCode.CONFLICT,
             message="A user with this email is already an active member of this organization",

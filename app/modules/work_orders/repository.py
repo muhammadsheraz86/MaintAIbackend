@@ -9,6 +9,7 @@ from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.db import escape_like
 from app.models.core import ActivityLog, MemberRole, MemberStatus, OrganizationMember, User
 from app.models.domain import (
     Equipment,
@@ -111,13 +112,13 @@ async def list_work_orders(
     if assignee_id is not None:
         filters.append(WorkOrder.assignee_id == assignee_id)
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         filters.append(
             or_(
-                WorkOrder.work_order_no.ilike(pattern),
-                WorkOrder.issue.ilike(pattern),
-                Equipment.equipment_code.ilike(pattern),
-                Equipment.name.ilike(pattern),
+                WorkOrder.work_order_no.ilike(pattern, escape="\\"),
+                WorkOrder.issue.ilike(pattern, escape="\\"),
+                Equipment.equipment_code.ilike(pattern, escape="\\"),
+                Equipment.name.ilike(pattern, escape="\\"),
             )
         )
 

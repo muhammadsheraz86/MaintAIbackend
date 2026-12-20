@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import escape_like
 from app.models.domain import (
     EquipmentCategory,
     KnowledgeChunk,
@@ -67,11 +68,11 @@ async def list_documents(
     if equipment_category is not None:
         filters.append(KnowledgeDocument.equipment_category == equipment_category.value)
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         filters.append(
             or_(
-                KnowledgeDocument.title.ilike(pattern),
-                KnowledgeDocument.filename.ilike(pattern),
+                KnowledgeDocument.title.ilike(pattern, escape="\\"),
+                KnowledgeDocument.filename.ilike(pattern, escape="\\"),
             )
         )
 

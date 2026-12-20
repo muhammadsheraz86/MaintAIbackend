@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from dataclasses import dataclass
@@ -158,14 +159,17 @@ class GeminiProvider:
         contents: list[types.Content] = [types.Content(role="user", parts=parts)]
 
         try:
-            response = await client.aio.models.generate_content(
-                model=self._observer_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    temperature=0.1,
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._observer_model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        response_mime_type="application/json",
+                        temperature=0.1,
+                    ),
                 ),
+                timeout=60.0,
             )
             return LLMCallResult(
                 text=response.text or "{}",
@@ -173,7 +177,7 @@ class GeminiProvider:
                 model=self._observer_model,
             )
         except Exception as exc:
-            if _is_retryable_error(exc):
+            if isinstance(exc, TimeoutError) or _is_retryable_error(exc):
                 raise RetryableLLMError(type(exc).__name__) from exc
             logger.warning("gemini_observe_failed", error=type(exc).__name__)
             raise AppError(
@@ -190,14 +194,17 @@ class GeminiProvider:
     ) -> LLMCallResult:
         client = self._require_client()
         try:
-            response = await client.aio.models.generate_content(
-                model=self._reasoner_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    temperature=0.1,
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._reasoner_model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        response_mime_type="application/json",
+                        temperature=0.1,
+                    ),
                 ),
+                timeout=60.0,
             )
             return LLMCallResult(
                 text=response.text or "{}",
@@ -205,7 +212,7 @@ class GeminiProvider:
                 model=self._reasoner_model,
             )
         except Exception as exc:
-            if _is_retryable_error(exc):
+            if isinstance(exc, TimeoutError) or _is_retryable_error(exc):
                 raise RetryableLLMError(type(exc).__name__) from exc
             logger.warning("gemini_reason_failed", error=type(exc).__name__)
             raise AppError(
@@ -221,13 +228,16 @@ class GeminiProvider:
     ) -> LLMCallResult:
         client = self._require_client()
         try:
-            response = await client.aio.models.generate_content(
-                model=self._reasoner_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.2,
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._reasoner_model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.2,
+                    ),
                 ),
+                timeout=30.0,
             )
             return LLMCallResult(
                 text=(response.text or "").strip(),
@@ -235,7 +245,7 @@ class GeminiProvider:
                 model=self._reasoner_model,
             )
         except Exception as exc:
-            if _is_retryable_error(exc):
+            if isinstance(exc, TimeoutError) or _is_retryable_error(exc):
                 raise RetryableLLMError(type(exc).__name__) from exc
             logger.warning("gemini_chat_failed", error=type(exc).__name__)
             raise AppError(
@@ -257,7 +267,9 @@ class GroqProvider:
         self._api_key = api_key.strip()
         self._vision_model = vision_model.strip()
         self._reasoner_model = reasoner_model.strip()
-        self._client: AsyncGroq | None = AsyncGroq(api_key=self._api_key) if self._api_key else None
+        self._client: AsyncGroq | None = (
+            AsyncGroq(api_key=self._api_key, timeout=45.0) if self._api_key else None
+        )
 
     @property
     def name(self) -> str:

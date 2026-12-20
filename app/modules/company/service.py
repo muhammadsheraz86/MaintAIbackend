@@ -133,25 +133,30 @@ async def upload_logo(
         resource_type="image",
     )
     now = clock.now_utc()
-    org.logo_public_id = f"{stored.public_id}.{image.file_ext}"
-    org.updated_at = now
-    await session.flush()
-    await append_activity_log(
-        session,
-        organization_id=tenant.organization_id,
-        actor_id=tenant.user.id,
-        entity_type="organization",
-        entity_id=org.id,
-        action="company_logo_updated",
-        previous_state=None,
-        new_state=None,
-        metadata={"byte_size": image.byte_size, "mime_type": image.mime_type},
-        occurred_at=now,
-    )
-    await session.refresh(org)
-    response = _to_response(org, storage)
-    new_public_id = org.logo_public_id
-    await session.commit()
+    try:
+        org.logo_public_id = f"{stored.public_id}.{image.file_ext}"
+        org.updated_at = now
+        await session.flush()
+        await append_activity_log(
+            session,
+            organization_id=tenant.organization_id,
+            actor_id=tenant.user.id,
+            entity_type="organization",
+            entity_id=org.id,
+            action="company_logo_updated",
+            previous_state=None,
+            new_state=None,
+            metadata={"byte_size": image.byte_size, "mime_type": image.mime_type},
+            occurred_at=now,
+        )
+        await session.refresh(org)
+        response = _to_response(org, storage)
+        new_public_id = org.logo_public_id
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        await storage.delete_asset(stored.public_id, resource_type="image")
+        raise
 
     if old_public_id and old_public_id != new_public_id:
         base_old = old_public_id.rsplit(".", 1)[0] if "." in old_public_id else old_public_id

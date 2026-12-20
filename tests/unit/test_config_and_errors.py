@@ -17,6 +17,12 @@ def test_normalize_asyncpg_url() -> None:
         == "postgresql+asyncpg://u:p@host/db?ssl=require"
     )
     assert (
+        Settings.normalize_asyncpg_url(
+            "postgresql://u:p@host/db?sslmode=verify-full&channel_binding=require"
+        )
+        == "postgresql+asyncpg://u:p@host/db?ssl=verify-full"
+    )
+    assert (
         Settings.normalize_asyncpg_url("postgresql://u:p@host/db")
         == "postgresql+asyncpg://u:p@host/db"
     )

@@ -41,6 +41,7 @@ from app.modules.analyses.schemas import (
 )
 from app.modules.faults.policies import has_minimum_fault_evidence
 from app.modules.members.repository import append_activity_log
+from app.modules.notifications.service import notify_critical_fault
 from app.pipeline.engine import PipelineDeps, run_analysis_pipeline
 from app.pipeline.guard import validate_chat_reply
 from app.pipeline.prompts.registry import CHAT_SYSTEM_INSTRUCTION
@@ -227,7 +228,8 @@ async def run_or_retry_analysis(
     )
 
     now = clock.now_utc()
-    if fault.status == FaultStatus.DRAFT.value:
+    transitioned_from_draft = fault.status == FaultStatus.DRAFT.value
+    if transitioned_from_draft:
         fault.status = FaultStatus.SUBMITTED.value
         fault.updated_at = now
 
@@ -250,6 +252,27 @@ async def run_or_retry_analysis(
     )
     session.add(analysis)
     await session.flush()
+
+    if transitioned_from_draft and fault.danger_flag:
+        from app.models.domain import Equipment
+
+        eq_code = (
+            await session.execute(
+                select(Equipment.equipment_code).where(
+                    Equipment.organization_id == tenant.organization_id,
+                    Equipment.id == fault.equipment_id,
+                )
+            )
+        ).scalar_one()
+        await notify_critical_fault(
+            session,
+            organization_id=tenant.organization_id,
+            actor_user_id=tenant.user.id,
+            fault_id=fault.id,
+            equipment_id=fault.equipment_id,
+            equipment_code=str(eq_code),
+            clock=clock,
+        )
 
     await append_activity_log(
         session,

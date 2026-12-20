@@ -406,27 +406,33 @@ async def upload_attachment(
     session.add(att)
     try:
         await session.flush()
+        await append_activity_log(
+            session,
+            organization_id=tenant.organization_id,
+            actor_id=tenant.user.id,
+            entity_type="fault",
+            entity_id=fault.id,
+            action="fault_attachment_added",
+            previous_state=None,
+            new_state=None,
+            metadata={"attachment_id": str(att.id), "byte_size": image.byte_size},
+            occurred_at=now,
+        )
+        response = _att_to_response(att, storage)
+        await session.commit()
     except IntegrityError as exc:
         await session.rollback()
+        await storage.delete_asset(stored.public_id, resource_type="image")
         raise AppError(
             code=ErrorCode.DUPLICATE_ID,
             message="This image is already attached to the fault report",
         ) from exc
+    except Exception:
+        await session.rollback()
+        await storage.delete_asset(stored.public_id, resource_type="image")
+        raise
 
-    await append_activity_log(
-        session,
-        organization_id=tenant.organization_id,
-        actor_id=tenant.user.id,
-        entity_type="fault",
-        entity_id=fault.id,
-        action="fault_attachment_added",
-        previous_state=None,
-        new_state=None,
-        metadata={"attachment_id": str(att.id), "byte_size": image.byte_size},
-        occurred_at=now,
-    )
-    await session.commit()
-    return _att_to_response(att, storage)
+    return response
 
 
 async def delete_attachment(

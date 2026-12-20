@@ -186,16 +186,15 @@ def validate_and_enforce_analysis(
         allowed_manual_chunks[cid].lower() for cid in cited_doc_ids if cid in allowed_manual_chunks
     )
     allowed_spec_corpus = f"{normalized_input}\n{cited_chunks_text}"
+    compact_corpus = re.sub(r"\s+", " ", allowed_spec_corpus)
+    unit_stripped_corpus = re.sub(r"[\s·\-]+", "", compact_corpus)
 
     for spec_match in _NUMERIC_SPEC_RE.finditer(narrative):
         token = spec_match.group(0).strip()
-        # Normalize whitespace for substring grounding check.
+        # Require normalized number+unit match (prevents "10 N·m" matching "10 bar").
         compact_token = re.sub(r"\s+", " ", token.lower())
-        compact_corpus = re.sub(r"\s+", " ", allowed_spec_corpus)
-        digits = re.findall(r"\d+(?:\.\d+)?", compact_token)
-        if compact_token not in compact_corpus and not (
-            digits and all(d in compact_corpus for d in digits) and bool(cited_doc_ids)
-        ):
+        tight_token = re.sub(r"[\s·\-]+", "", compact_token)
+        if compact_token not in compact_corpus and tight_token not in unit_stripped_corpus:
             violations.append(
                 f"Uncited or invented numeric specification detected ('{token}'). "
                 "Numeric limits/torque/intervals/part numbers must come from supplied inputs "
@@ -238,15 +237,19 @@ def validate_chat_reply(
         violations.append(f"Unsafe instruction blocked ('{match.group(0)}').")
     if match := _CONFIRMED_DIAGNOSIS_RE.search(reply_text):
         violations.append(f"Confirmed-diagnosis claim blocked ('{match.group(0)}').")
+    if match := _CONFIDENCE_PCT_RE.search(reply_text):
+        violations.append(f"Confidence percentage blocked ('{match.group(0)}').")
     for cid in _DOC_CITATION_RE.findall(reply_text):
         if cid not in allowed_manual_chunks:
             violations.append(f"Invalid manual citation '{cid}'.")
 
     allowed_corpus = f"{input_text_corpus}\n{' '.join(allowed_manual_chunks.values())}".lower()
     compact_corpus = re.sub(r"\s+", " ", allowed_corpus)
+    unit_stripped_corpus = re.sub(r"[\s·\-]+", "", compact_corpus)
     for match in _NUMERIC_SPEC_RE.finditer(reply_text):
         compact_token = re.sub(r"\s+", " ", match.group(0).lower())
-        if compact_token not in compact_corpus:
+        tight_token = re.sub(r"[\s·\-]+", "", compact_token)
+        if compact_token not in compact_corpus and tight_token not in unit_stripped_corpus:
             violations.append(f"Uncited numeric specification blocked ('{match.group(0)}').")
 
     return (len(violations) == 0), violations

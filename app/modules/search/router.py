@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import escape_like
 from app.core.tenancy import TenantContext, get_db_session, get_tenant_context
 from app.models.domain import Equipment, FaultReport, KnowledgeDocument, WorkOrder
 
@@ -45,7 +46,7 @@ async def global_search_endpoint(
     cleaned = q.strip()
     if not cleaned:
         return GlobalSearchResponse(query="", equipment=[], faults=[], work_orders=[], manuals=[])
-    pattern = f"%{cleaned}%"
+    pattern = f"%{escape_like(cleaned)}%"
     org_id = tenant.organization_id
 
     eq_rows = (
@@ -55,8 +56,8 @@ async def global_search_endpoint(
                 Equipment.organization_id == org_id,
                 Equipment.archived_at.is_(None),
                 or_(
-                    Equipment.equipment_code.ilike(pattern),
-                    Equipment.name.ilike(pattern),
+                    Equipment.equipment_code.ilike(pattern, escape="\\"),
+                    Equipment.name.ilike(pattern, escape="\\"),
                 ),
             )
             .order_by(Equipment.equipment_code.asc())
@@ -80,9 +81,9 @@ async def global_search_endpoint(
             .where(
                 FaultReport.organization_id == org_id,
                 or_(
-                    FaultReport.symptoms.ilike(pattern),
-                    Equipment.equipment_code.ilike(pattern),
-                    Equipment.name.ilike(pattern),
+                    FaultReport.symptoms.ilike(pattern, escape="\\"),
+                    Equipment.equipment_code.ilike(pattern, escape="\\"),
+                    Equipment.name.ilike(pattern, escape="\\"),
                 ),
             )
             .order_by(FaultReport.observed_at.desc())
@@ -96,8 +97,8 @@ async def global_search_endpoint(
             .where(
                 WorkOrder.organization_id == org_id,
                 or_(
-                    WorkOrder.work_order_no.ilike(pattern),
-                    WorkOrder.issue.ilike(pattern),
+                    WorkOrder.work_order_no.ilike(pattern, escape="\\"),
+                    WorkOrder.issue.ilike(pattern, escape="\\"),
                 ),
             )
             .order_by(WorkOrder.created_at.desc())
@@ -112,8 +113,8 @@ async def global_search_endpoint(
                 KnowledgeDocument.organization_id == org_id,
                 KnowledgeDocument.archived_at.is_(None),
                 or_(
-                    KnowledgeDocument.title.ilike(pattern),
-                    KnowledgeDocument.filename.ilike(pattern),
+                    KnowledgeDocument.title.ilike(pattern, escape="\\"),
+                    KnowledgeDocument.filename.ilike(pattern, escape="\\"),
                 ),
             )
             .order_by(KnowledgeDocument.created_at.desc())

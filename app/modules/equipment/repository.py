@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import escape_like
 from app.core.errors import AppError, ErrorCode
 from app.models.domain import (
     Department,
@@ -46,11 +47,11 @@ def build_equipment_filters(
     if operating_status is not None:
         filters.append(Equipment.operating_status == operating_status.value)
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         filters.append(
             or_(
-                Equipment.equipment_code.ilike(pattern),
-                Equipment.name.ilike(pattern),
+                Equipment.equipment_code.ilike(pattern, escape="\\"),
+                Equipment.name.ilike(pattern, escape="\\"),
             )
         )
     return filters

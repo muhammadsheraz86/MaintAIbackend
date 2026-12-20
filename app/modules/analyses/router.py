@@ -17,6 +17,7 @@ from app.core.idempotency import normalize_idempotency_key
 from app.core.rate_limit import RateLimiter, enforce_rate_limit
 from app.core.tenancy import (
     TenantContext,
+    bind_tenant_rls,
     get_app_settings,
     get_clock,
     get_db_session,
@@ -105,25 +106,39 @@ async def analyses_get_endpoint(
 )
 async def analyses_stream_endpoint(
     analysis_id: uuid.UUID,
+    request: Request,
     tenant: TenantContext = Depends(get_tenant_context),
-    session: AsyncSession = Depends(get_db_session),
     deps: PipelineDeps = Depends(get_pipeline_deps),
 ) -> StreamingResponse:
-    initial = await service.get_analysis(session, tenant=tenant, analysis_id=analysis_id)
+    # Subscribe BEFORE reading snapshot so a completion between read and subscribe is never lost.
+    queue = deps.jobs.subscribe(analysis_id)
+    try:
+        # Use a short-lived session so the pooled Neon connection is released immediately
+        # rather than held open for the entire lifetime of the SSE stream.
+        async with request.app.state.session_factory() as read_session:
+            await bind_tenant_rls(read_session, tenant.organization_id)
+            initial = await service.get_analysis(
+                read_session, tenant=tenant, analysis_id=analysis_id
+            )
+    except Exception:
+        deps.jobs.unsubscribe(analysis_id, queue)
+        raise
+
+    if initial.status.value in ("ready", "failed"):
+        deps.jobs.unsubscribe(analysis_id, queue)
 
     async def _event_gen() -> AsyncGenerator[str, None]:
-        snapshot = {
-            "analysis_id": str(initial.id),
-            "status": initial.status.value,
-            "stage": initial.stage.value,
-            "stage_timings_ms": initial.stage_timings_ms,
-        }
-        yield f"event: stage\ndata: {json.dumps(snapshot)}\n\n"
-        if initial.status.value in ("ready", "failed"):
-            return
-
-        queue = deps.jobs.subscribe(analysis_id)
         try:
+            snapshot = {
+                "analysis_id": str(initial.id),
+                "status": initial.status.value,
+                "stage": initial.stage.value,
+                "stage_timings_ms": initial.stage_timings_ms,
+            }
+            yield f"event: stage\ndata: {json.dumps(snapshot)}\n\n"
+            if initial.status.value in ("ready", "failed"):
+                return
+
             while True:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15.0)
@@ -134,7 +149,8 @@ async def analyses_stream_endpoint(
                     # Render proxy timeout survival heartbeat.
                     yield ": heartbeat\n\n"
         finally:
-            deps.jobs.unsubscribe(analysis_id, queue)
+            if initial.status.value not in ("ready", "failed"):
+                deps.jobs.unsubscribe(analysis_id, queue)
 
     return StreamingResponse(
         _event_gen(),

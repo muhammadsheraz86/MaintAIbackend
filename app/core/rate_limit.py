@@ -62,15 +62,33 @@ class RateLimiter(Protocol):
 class InMemoryRateLimiter:
     """Process-local sliding-window limiter used when REDIS_URL is unset."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_keys: int = 2048) -> None:
         self._buckets: dict[str, deque[float]] = {}
+        self._bucket_windows: dict[str, int] = {}
+        self._max_keys = max_keys
         self._lock = asyncio.Lock()
+
+    def _prune_expired(self, now: float) -> None:
+        expired_keys: list[str] = []
+        for bkey, bucket in self._buckets.items():
+            win = self._bucket_windows.get(bkey, 60)
+            cutoff = now - win
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if not bucket:
+                expired_keys.append(bkey)
+        for bkey in expired_keys:
+            self._buckets.pop(bkey, None)
+            self._bucket_windows.pop(bkey, None)
 
     async def check(self, key: str, limit: int, window_seconds: int) -> RateLimitResult:
         now = time.monotonic()
         cutoff = now - window_seconds
         async with self._lock:
+            if len(self._buckets) >= self._max_keys:
+                self._prune_expired(now)
             bucket = self._buckets.setdefault(key, deque())
+            self._bucket_windows[key] = window_seconds
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()
             if len(bucket) < limit:
@@ -81,6 +99,7 @@ class InMemoryRateLimiter:
 
     async def close(self) -> None:
         self._buckets.clear()
+        self._bucket_windows.clear()
 
 
 class RedisLuaRateLimiter:

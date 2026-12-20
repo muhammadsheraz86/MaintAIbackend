@@ -6,6 +6,7 @@ import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -88,13 +89,17 @@ class ClerkJWKSVerifier:
         self._fetched_at: float = 0.0
         self._lock = asyncio.Lock()
 
-    async def _refresh_jwks(self) -> None:
+    async def _refresh_jwks(self, *, expected_kid: str | None = None) -> None:
         if not self._jwks_url:
             raise AppError(
                 code=ErrorCode.AUTH_REQUIRED,
                 message="Authentication verifier is not configured",
             )
         async with self._lock:
+            # Double-check after acquiring lock to avoid thundering-herd JWKS fetches.
+            not_expired = (time.monotonic() - self._fetched_at) < self._ttl_seconds
+            if not_expired and (expected_kid is None or expected_kid in self._keys):
+                return
             try:
                 async with httpx.AsyncClient(timeout=self._http_timeout) as client:
                     response = await client.get(self._jwks_url)
@@ -123,7 +128,7 @@ class ClerkJWKSVerifier:
     async def _get_key_for_kid(self, kid: str) -> PyJWK:
         expired = (time.monotonic() - self._fetched_at) >= self._ttl_seconds
         if expired or kid not in self._keys:
-            await self._refresh_jwks()
+            await self._refresh_jwks(expected_kid=kid)
         key = self._keys.get(kid)
         if key is None:
             raise AppError(
@@ -223,7 +228,7 @@ class ClerkBackendClient:
         }
 
     async def get_user_profile(self, clerk_user_id: str) -> ClerkUserProfile:
-        url = f"{self._BASE_URL}/users/{clerk_user_id}"
+        url = f"{self._BASE_URL}/users/{quote(clerk_user_id, safe='')}"
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 response = await client.get(url, headers=self._headers())

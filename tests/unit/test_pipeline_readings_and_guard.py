@@ -220,6 +220,46 @@ def test_chat_reply_guard() -> None:
     )
     assert ok_good and viol2 == []
 
+    # Confidence percentages must also be blocked in follow-up chat.
+    ok_conf, viol_conf = validate_chat_reply(
+        reply_text="I am 90% confident the bearing is failing.",
+        allowed_manual_chunks={},
+        input_text_corpus="",
+    )
+    assert not ok_conf and any("Confidence" in v for v in viol_conf)
+
+
+def test_guard_rejects_cross_unit_number_reuse_and_engine_parses_fenced_json() -> None:
+    from app.pipeline.engine import _parse_json_object
+
+    # Cited manual mentions "10 bar", NOT "10 Nm" — guard must reject torque reuse.
+    payload = _valid_base_payload()
+    payload["corrective_actions"] = ["Torque bolts to 10 Nm per [DOC:abcd1234:p1]."]
+    payload["manual_references"] = [
+        {
+            "citation_id": "DOC:abcd1234:p1",
+            "document_id": "abcd1234-0000-0000-0000-000000000000",
+            "document_title": "Pump Spec",
+            "page_number": 1,
+            "excerpt_summary": "Operating pressure 10 bar.",
+        }
+    ]
+    out = validate_and_enforce_analysis(
+        raw_payload=payload,
+        analysis_id="a1",
+        fault_id="f1",
+        model_version="fake:v1",
+        generated_at=datetime.now(tz=UTC),
+        danger_flag=False,
+        allowed_evidence_refs={"OBS_0", "LIB_PUMP_SEAL_LEAK"},
+        allowed_manual_chunks={"DOC:abcd1234:p1": "Normal pressure 10 bar."},
+        input_text_corpus="",
+    )
+    assert not out.passed and any("numeric specification" in v for v in out.violations)
+
+    parsed = _parse_json_object('Here is the JSON:\n```json\n{"ok": true, "n": 1}\n```\nDone.')
+    assert parsed == {"ok": True, "n": 1}
+
 
 async def test_fallback_llm_triggers_on_retryable_429() -> None:
     primary = FakeLLMProvider(

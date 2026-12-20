@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from fastapi import Depends, Header, Request
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import ClerkIdentityClient, TokenVerifier, VerifiedToken
@@ -169,7 +170,15 @@ async def get_current_user(
             full_name=clerk_profile.full_name.strip() or "User",
         )
         session.add(user)
-        await session.flush()
+        try:
+            await session.flush()
+        except IntegrityError:
+            # Handle concurrent first-login requests for the same Clerk user cleanly.
+            await session.rollback()
+            existing_user = (await session.execute(stmt)).scalar_one_or_none()
+            if existing_user is None:
+                raise
+            user = existing_user
 
         # Atomically claim any matching unexpired pending invites for this verified email.
         await session.execute(

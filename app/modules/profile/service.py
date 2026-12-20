@@ -160,27 +160,32 @@ async def upload_avatar(
         resource_type="image",
     )
     now = clock.now_utc()
-    user.avatar_public_id = f"{stored.public_id}.{image.file_ext}"
-    user.updated_at = now
-    await session.flush()
-    await append_activity_log(
-        session,
-        organization_id=tenant.organization_id,
-        actor_id=tenant.user.id,
-        entity_type="profile",
-        entity_id=user.id,
-        action="avatar_updated",
-        previous_state=None,
-        new_state=None,
-        metadata={"byte_size": image.byte_size, "mime_type": image.mime_type},
-        occurred_at=now,
-    )
-    await session.refresh(user)
-    response = _build_profile_response(
-        user=user, tenant=tenant, memberships=memberships, storage=storage
-    )
-    new_public_id = user.avatar_public_id
-    await session.commit()
+    try:
+        user.avatar_public_id = f"{stored.public_id}.{image.file_ext}"
+        user.updated_at = now
+        await session.flush()
+        await append_activity_log(
+            session,
+            organization_id=tenant.organization_id,
+            actor_id=tenant.user.id,
+            entity_type="profile",
+            entity_id=user.id,
+            action="avatar_updated",
+            previous_state=None,
+            new_state=None,
+            metadata={"byte_size": image.byte_size, "mime_type": image.mime_type},
+            occurred_at=now,
+        )
+        await session.refresh(user)
+        response = _build_profile_response(
+            user=user, tenant=tenant, memberships=memberships, storage=storage
+        )
+        new_public_id = user.avatar_public_id
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        await storage.delete_asset(stored.public_id, resource_type="image")
+        raise
 
     if old_public_id and old_public_id != new_public_id:
         base_old = old_public_id.rsplit(".", 1)[0] if "." in old_public_id else old_public_id

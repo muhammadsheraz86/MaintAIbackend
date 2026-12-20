@@ -172,8 +172,17 @@ async def upload_and_ingest_document(
         asset = await require_active_equipment(
             session, organization_id=tenant.organization_id, equipment_id=equipment_id
         )
+        asset_category = EquipmentCategory(asset.category)
         if resolved_category is None:
-            resolved_category = EquipmentCategory(asset.category)
+            resolved_category = asset_category
+        elif resolved_category != asset_category:
+            raise AppError(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=(
+                    f"equipment_category '{resolved_category.value}' does not match "
+                    f"equipment category '{asset_category.value}'"
+                ),
+            )
 
     dup = await repository.find_active_by_sha(
         session, organization_id=tenant.organization_id, sha256=extracted.sha256
@@ -244,6 +253,44 @@ async def upload_and_ingest_document(
     session.add(doc)
     try:
         await session.flush()
+        await repository.insert_chunks(
+            session,
+            organization_id=tenant.organization_id,
+            document_id=doc.id,
+            chunks=chunks,
+            embeddings=embeddings,
+        )
+        await append_activity_log(
+            session,
+            organization_id=tenant.organization_id,
+            actor_id=tenant.user.id,
+            entity_type="knowledge_document",
+            entity_id=doc.id,
+            action="knowledge_document_uploaded",
+            previous_state=None,
+            new_state=KnowledgeDocumentStatus.READY.value,
+            metadata={
+                "title": doc.title,
+                "page_count": doc.page_count,
+                "chunk_count": doc.chunk_count,
+                "embedding_model": embedder.model_name,
+            },
+            occurred_at=now,
+        )
+        response = _doc_to_response(doc, storage)
+        await save_idempotency(
+            session,
+            organization_id=tenant.organization_id,
+            user_id=tenant.user.id,
+            route=route_key,
+            key=idempotency_key,
+            request_hash=req_hash,
+            status_code=201,
+            response_body=response.model_dump(mode="json"),
+            clock=clock,
+            ttl_hours=settings.idempotency_ttl_hours,
+        )
+        await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         await storage.delete_asset(stored.public_id, resource_type="raw")
@@ -251,45 +298,11 @@ async def upload_and_ingest_document(
             code=ErrorCode.DUPLICATE_ID,
             message="An identical active document already exists in this workspace",
         ) from exc
+    except Exception:
+        await session.rollback()
+        await storage.delete_asset(stored.public_id, resource_type="raw")
+        raise
 
-    await repository.insert_chunks(
-        session,
-        organization_id=tenant.organization_id,
-        document_id=doc.id,
-        chunks=chunks,
-        embeddings=embeddings,
-    )
-    await append_activity_log(
-        session,
-        organization_id=tenant.organization_id,
-        actor_id=tenant.user.id,
-        entity_type="knowledge_document",
-        entity_id=doc.id,
-        action="knowledge_document_uploaded",
-        previous_state=None,
-        new_state=KnowledgeDocumentStatus.READY.value,
-        metadata={
-            "title": doc.title,
-            "page_count": doc.page_count,
-            "chunk_count": doc.chunk_count,
-            "embedding_model": embedder.model_name,
-        },
-        occurred_at=now,
-    )
-    response = _doc_to_response(doc, storage)
-    await save_idempotency(
-        session,
-        organization_id=tenant.organization_id,
-        user_id=tenant.user.id,
-        route=route_key,
-        key=idempotency_key,
-        request_hash=req_hash,
-        status_code=201,
-        response_body=response.model_dump(mode="json"),
-        clock=clock,
-        ttl_hours=settings.idempotency_ttl_hours,
-    )
-    await session.commit()
     return response, False
 
 

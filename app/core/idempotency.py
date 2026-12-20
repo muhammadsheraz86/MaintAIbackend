@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock
@@ -116,4 +117,11 @@ async def save_idempotency(
         created_at=now,
     )
     session.add(record)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise AppError(
+            code=ErrorCode.CONFLICT,
+            message="Concurrent request with the same Idempotency-Key is already in progress",
+        ) from exc

@@ -58,8 +58,9 @@ async def test_jwks_verifier_caches_keys_and_refreshes_on_unknown_kid() -> None:
         ttl_seconds=3600,
     )
 
-    async def fake_refresh() -> None:
+    async def fake_refresh(*, expected_kid: str | None = None) -> None:
         nonlocal fetch_count
+        _ = expected_kid
         fetch_count += 1
         from jwt import PyJWK
 

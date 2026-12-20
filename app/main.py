@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -202,8 +203,10 @@ def create_app(
             "Idempotency-Key",
             "X-Request-ID",
         ],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
+
+    _safe_req_id_re = re.compile(r"^[A-Za-z0-9._\-]{1,64}$")
 
     @app.middleware("http")
     async def request_context_middleware(
@@ -211,19 +214,22 @@ def create_app(
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         incoming_req_id = request.headers.get("X-Request-ID", "").strip()
-        req_id = incoming_req_id[:64] if incoming_req_id else str(uuid.uuid4())
+        req_id = incoming_req_id if _safe_req_id_re.match(incoming_req_id) else str(uuid.uuid4())
         clear_log_context()
         bind_log_context(request_id=req_id)
 
         start = time.perf_counter()
+        status_code = 500
         try:
             response = await call_next(request)
+            status_code = response.status_code
         finally:
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
             logger.info(
                 "http_request",
                 method=request.method,
                 path=request.url.path,
+                status_code=status_code,
                 duration_ms=duration_ms,
             )
             clear_log_context()

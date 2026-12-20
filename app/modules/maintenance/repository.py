@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import escape_like
 from app.models.core import User
 from app.models.domain import Department, Equipment, PreventiveMaintenanceSchedule
 from app.modules.maintenance.policies import PMDerivedStatus
@@ -109,12 +110,12 @@ async def list_pm_schedules(
     if status is not None:
         filters.append(pm_status_expr(org_today_date) == status.value)
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         filters.append(
             or_(
-                Equipment.equipment_code.ilike(pattern),
-                Equipment.name.ilike(pattern),
-                User.full_name.ilike(pattern),
+                Equipment.equipment_code.ilike(pattern, escape="\\"),
+                Equipment.name.ilike(pattern, escape="\\"),
+                User.full_name.ilike(pattern, escape="\\"),
             )
         )
 

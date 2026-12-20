@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import escape_like
 from app.models.core import (
     ActivityLog,
     InviteStatus,
@@ -41,8 +42,13 @@ async def list_members(
     if status is not None:
         base_filters.append(OrganizationMember.status == status.value)
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        base_filters.append(or_(User.full_name.ilike(pattern), User.email.ilike(pattern)))
+        pattern = f"%{escape_like(q.strip())}%"
+        base_filters.append(
+            or_(
+                User.full_name.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+            )
+        )
 
     count_stmt = (
         select(func.count(OrganizationMember.id))
@@ -99,6 +105,23 @@ async def get_member_with_user(
     if row is None:
         return None
     return row[0], row[1]
+
+
+async def find_member_by_email(
+    session: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    email: str,
+) -> OrganizationMember | None:
+    stmt = (
+        select(OrganizationMember)
+        .join(User, User.id == OrganizationMember.user_id)
+        .where(
+            OrganizationMember.organization_id == organization_id,
+            func.lower(User.email) == email.strip().lower(),
+        )
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
 
 
 async def find_active_member_by_email(

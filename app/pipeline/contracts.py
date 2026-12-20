@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SCHEMA_VERSION = "2.1.0"
 
@@ -68,6 +68,26 @@ class VisualObservation(BaseModel):
     ambiguous: bool = False
     box_2d: list[float] = Field(default_factory=list)
     ocr_text: list[str] = Field(default_factory=list)
+
+    @field_validator("box_2d", mode="before")
+    @classmethod
+    def _coerce_box_2d(cls, value: Any) -> list[Any]:
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return value
+        return []
+
+    @field_validator("ocr_text", mode="before")
+    @classmethod
+    def _coerce_ocr_text(cls, value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value.strip()] if value.strip() else []
+        if isinstance(value, list):
+            return [str(item).strip() for item in value if str(item).strip()]
+        return []
 
 
 class ObserverResult(BaseModel):

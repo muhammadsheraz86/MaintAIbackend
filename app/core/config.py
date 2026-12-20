@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -116,16 +117,27 @@ class Settings(BaseSettings):
 
     @staticmethod
     def normalize_asyncpg_url(url: str) -> str:
-        """Ensure postgres URL uses SQLAlchemy asyncpg dialect."""
+        """Ensure postgres URL uses SQLAlchemy asyncpg dialect and asyncpg-safe query params."""
         cleaned = url.strip()
         if cleaned.startswith("postgres://"):
             cleaned = "postgresql+asyncpg://" + cleaned[len("postgres://") :]
         elif cleaned.startswith("postgresql://"):
             cleaned = "postgresql+asyncpg://" + cleaned[len("postgresql://") :]
-        # asyncpg uses `ssl` rather than libpq `sslmode`
-        if "sslmode=" in cleaned:
-            cleaned = cleaned.replace("sslmode=require", "ssl=require")
-        return cleaned
+        parsed = urlparse(cleaned)
+        if not parsed.query:
+            return cleaned
+        params: list[tuple[str, str]] = []
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True):
+            lower_k = k.lower()
+            if lower_k == "sslmode":
+                # asyncpg uses `ssl` rather than libpq `sslmode`.
+                params.append(("ssl", v))
+            elif lower_k == "channel_binding":
+                # Neon dashboard URLs include libpq-only channel_binding which asyncpg rejects.
+                continue
+            else:
+                params.append((k, v))
+        return urlunparse(parsed._replace(query=urlencode(params)))
 
 
 @lru_cache(maxsize=1)

@@ -36,6 +36,11 @@ def create_db_engine(settings: Settings, *, url_override: str | None = None) -> 
     )
 
 
+def escape_like(value: str) -> str:
+    """Escape SQL LIKE/ILIKE wildcards so user input matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     """Create async session factory with expire_on_commit disabled."""
     return async_sessionmaker(
