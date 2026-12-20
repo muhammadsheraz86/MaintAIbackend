@@ -13,27 +13,36 @@
 --     Alembic migrations so schema changes stay version-controlled.
 -- =============================================================================
 
+\set ON_ERROR_STOP on
+
 \if :{?app_runtime_password}
 \else
   \echo 'ERROR: Pass -v app_runtime_password=<secret>'
   \quit 1
 \endif
 
+-- psql does not interpolate :'var' inside dollar-quoted DO $$ blocks; pass via session GUC.
+SELECT set_config('maintai.app_runtime_password', :'app_runtime_password', false);
+
 DO $$
+DECLARE
+    v_pwd text := current_setting('maintai.app_runtime_password');
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
         EXECUTE format(
             'CREATE ROLE app_runtime WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
-            :'app_runtime_password'
+            v_pwd
         );
     ELSE
         EXECUTE format(
             'ALTER ROLE app_runtime WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
-            :'app_runtime_password'
+            v_pwd
         );
     END IF;
 END
 $$;
+
+SELECT set_config('maintai.app_runtime_password', '', false);
 
 -- Allow connecting to the current database and using schema public (no DDL).
 DO $$

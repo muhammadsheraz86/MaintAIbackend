@@ -50,9 +50,11 @@ jobs:
         env:
           PGPASSWORD: ci_owner_password
         run: |
-          psql -h localhost -U migration_owner -d maintai_test \
+          psql -v ON_ERROR_STOP=1 -h localhost -U migration_owner -d maintai_test \
             -v app_runtime_password=ci_runtime_password \
             -f scripts/setup_db_role.sql
+          PGPASSWORD=ci_runtime_password psql -v ON_ERROR_STOP=1 -h localhost -U app_runtime -d maintai_test \
+            -c "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;"
 
       - name: Run Alembic migrations
         run: uv run alembic upgrade head

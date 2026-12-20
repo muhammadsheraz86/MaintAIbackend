@@ -32,8 +32,13 @@ def test_settings_optional_services_default_empty() -> None:
     assert settings.ai_daily_limit_per_org == 50
 
 
-def test_settings_jwks_derived_from_issuer() -> None:
-    settings = Settings(_env_file=None, clerk_issuer="https://example.clerk.accounts.dev/")
+def test_settings_jwks_derived_from_issuer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CLERK_JWKS_URL", raising=False)
+    settings = Settings(
+        _env_file=None,
+        clerk_issuer="https://example.clerk.accounts.dev/",
+        clerk_jwks_url="",
+    )
     assert (
         settings.resolved_clerk_jwks_url
         == "https://example.clerk.accounts.dev/.well-known/jwks.json"
