@@ -1,0 +1,32 @@
+category: Compressor
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_COMP_AIR_LEAK
+    name: Suspected Discharge or Piping Air/Gas Leakage
+    typical_symptoms:
+      - Audible hissing near manifold, fittings, or flange joints
+      - Compressor cycling more frequently to hold header pressure
+      - Elevated motor current and operating hours
+    visual_signs:
+      - Oil-mist residue or dirt tracking near fittings or gaskets
+      - Loose clamp or damaged hose jacket
+    discriminating_checks:
+      - Perform non-invasive ultrasonic leak survey with authorized personnel
+      - Inspect pressure-line fittings visually only after safe depressurization per site SOP
+    hazards:
+      - High-pressure gas jet injury hazard
+      - Stored pressure release if fittings are disturbed while pressurized
+
+  - failure_mode_id: LIB_COMP_VALVE_FOULING
+    name: Possible Valve or Intercooler Fouling
+    typical_symptoms:
+      - Rising discharge temperature relative to historical baseline
+      - Reduced capacity or sluggish pressure recovery
+    visual_signs:
+      - External oil carryover staining or heavy debris on intake filter housing
+    discriminating_checks:
+      - Review intake filter differential condition and condensate drain logs
+      - Compare interstage trend records against normal baseline
+    hazards:
+      - Auto-ignition or thermal hazard from excessively hot discharge gas
+      - Mandatory depressurization and energy isolation before opening casings

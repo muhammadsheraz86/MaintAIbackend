@@ -1,0 +1,31 @@
+category: Gearbox
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_GB_OIL_LEAK
+    name: Suspected Input/Output Shaft Seal or Housing Leak
+    typical_symptoms:
+      - Visible oil pooling beneath gearbox housing
+      - Falling sight-glass oil level reported
+    visual_signs:
+      - Oil staining along shaft seal, breather cap, or split-line flange
+      - Debris stuck to oily housing surfaces
+    discriminating_checks:
+      - Check breather vent cleanliness from outside guards after isolation
+      - Verify lubricant grade and fill history against site records
+    hazards:
+      - Slip/fall hazard from leaked lubricant
+      - Fire risk near hot surfaces and rotating coupling entanglement hazard
+
+  - failure_mode_id: LIB_GB_GEAR_MESH_WEAR
+    name: Possible Gear Mesh Wear or Alignment Issue
+    typical_symptoms:
+      - Metallic whining, knocking, or cyclic vibration
+      - Elevated oil/housing temperature compared to history
+    visual_signs:
+      - Cannot confirm internal tooth pitting or cracking externally
+    discriminating_checks:
+      - Arrange oil debris analysis and vibration monitoring by qualified technician
+      - Check coupling alignment logs and mounting bolt condition after LOTO
+    hazards:
+      - Hot lubricant and casing burn risk
+      - Sudden torque shock or shaft failure during operation

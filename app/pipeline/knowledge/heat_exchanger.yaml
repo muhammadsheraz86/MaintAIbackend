@@ -1,0 +1,31 @@
+category: Heat Exchanger
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_HX_GASKET_LEAK
+    name: Suspected External Flange or Gasket Leakage
+    typical_symptoms:
+      - Dripping, weeping, or vapor plume around shell or channel flanges
+      - Loss of process fluid pressure or makeup water increase
+    visual_signs:
+      - Fluid streaking, mineral scaling, or corrosion on flange perimeter
+      - Discolored insulation lagging beneath joints
+    discriminating_checks:
+      - Confirm leaked medium identity before approaching area
+      - Review thermal cycling and flange inspection history
+      - Inspect bolting visually only under approved work permit after cooldown and isolation
+    hazards:
+      - Scalding, chemical burn, or toxic vapor exposure
+      - Pressurized spray hazard if flange bolts are disturbed while online
+
+  - failure_mode_id: LIB_HX_FOULING
+    name: Possible Thermal Fouling or Flow Restriction
+    typical_symptoms:
+      - Gradual drop in heat transfer effectiveness
+      - Increasing differential pressure or higher outlet temperature
+    visual_signs:
+      - Cannot confirm internal tube fouling from external photos alone
+    discriminating_checks:
+      - Review process inlet/outlet temperature trends relative to baseline
+      - Compare historical cleaning and water-chemistry logs
+    hazards:
+      - Hot surfaces and stored process energy require cooldown and isolation before opening

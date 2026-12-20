@@ -1,0 +1,35 @@
+category: Electric Motor
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_MOTOR_OVERHEAT
+    name: Possible Motor Overheating or Cooling Restriction
+    typical_symptoms:
+      - Elevated frame temperature relative to baseline
+      - Higher phase current draw than historical median
+      - Thermal alarm or burning odor reported
+    visual_signs:
+      - Blocked cooling fan cowl or heavy dust/debris accumulation on fins
+      - Paint blistering or heat discoloration on stator frame
+    discriminating_checks:
+      - Visually verify cooling air path clearance from safe distance
+      - Review ambient temperature, load profile, and fan operation logs
+      - Qualified electrical engineer to perform thermal imaging and insulation testing after LOTO
+    hazards:
+      - Arc flash and electrocution hazards on energized equipment
+      - Severe burn hazard from overheated motor housing
+      - Potential smoke or fire risk if winding insulation degrades
+
+  - failure_mode_id: LIB_MOTOR_BEARING_FAULT
+    name: Possible Drive-End or Non-Drive-End Bearing Wear
+    typical_symptoms:
+      - Increased vibration and audible hum or roughness
+      - Local bearing end-bell heating
+    visual_signs:
+      - Grease purging or staining around end-bell seals
+      - Loose or corroded mounting fasteners on feet
+    discriminating_checks:
+      - Compare vibration trends against baseline motor history
+      - Check coupling alignment records and mounting bolt condition after isolation
+    hazards:
+      - Rotating coupling entanglement risk
+      - Unexpected trip or shaft seizure under load

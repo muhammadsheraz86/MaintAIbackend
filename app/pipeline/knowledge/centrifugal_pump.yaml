@@ -1,0 +1,53 @@
+category: Centrifugal Pump
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_PUMP_SEAL_LEAK
+    name: Suspected Mechanical Seal Wear or Leakage
+    typical_symptoms:
+      - Visible dripping or weeping near shaft seal housing
+      - Reduced discharge stability reported by operators
+      - Fluid accumulation on pump baseplate
+    visual_signs:
+      - Wet sheen, streaking, or oil stain around seal gland
+      - Crystallized residue or corrosion below seal faces
+    discriminating_checks:
+      - Inspect seal flush line continuity from outside safety barrier after isolation
+      - Review historical seal maintenance and startup pressure records
+      - Check shaft alignment documentation before authorizing teardown
+    hazards:
+      - Exposure to hot, pressurized, or hazardous process fluid
+      - Slip hazard around leaking baseplate
+      - Rotating shaft entanglement hazard if guards are disturbed
+
+  - failure_mode_id: LIB_PUMP_CAVITATION
+    name: Possible Cavitation or Suction Restriction
+    typical_symptoms:
+      - Crackling or gravel-like noise near pump casing
+      - Elevated vibration trend relative to equipment baseline
+      - Fluctuating suction or discharge readings
+    visual_signs:
+      - Cannot be confirmed from external photos alone
+    discriminating_checks:
+      - Compare suction strainer differential notes and tank level logs
+      - Review recent valve position changes on suction line
+      - Perform qualified vibration spectral analysis with site authorization
+    hazards:
+      - Premature impeller or seal damage causing sudden loss of containment
+      - High noise exposure requiring hearing protection
+
+  - failure_mode_id: LIB_PUMP_BEARING_DISTRESS
+    name: Possible Bearing Lubrication or Wear Issue
+    typical_symptoms:
+      - Rising bearing housing temperature relative to baseline
+      - Unusual grinding, whining, or knocking sound
+      - Increasing vibration trend and motor current draw
+    visual_signs:
+      - Heat discoloration on bearing housing exterior
+      - Darkened grease or oil mist staining around breather
+    discriminating_checks:
+      - Check oil sight-glass level and appearance if accessible externally
+      - Review lubrication log and prior bearing replacement history
+      - Schedule non-invasive infrared thermography and vibration check by qualified engineer
+    hazards:
+      - Burn hazard from hot bearing housing surfaces
+      - Sudden rotor seizure or coupling failure during operation

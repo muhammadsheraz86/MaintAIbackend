@@ -1,0 +1,33 @@
+category: Boiler
+review_status: draft_pending_engineer_review
+entries:
+  - failure_mode_id: LIB_BOILER_PRESSURE_LEAK
+    name: Suspected Steam, Feedwater, or Fitting Leakage
+    typical_symptoms:
+      - Audible steam hiss or visible vapor near valves, gaskets, or gauge glass
+      - Higher feedwater makeup demand reported
+    visual_signs:
+      - Mineral scaling, rust streaking, or wet insulation near fittings
+      - Heat discoloration on lagging or outer casing
+    discriminating_checks:
+      - Evacuate or barricade immediate area if high-energy steam leak suspected
+      - Notify boiler operations supervisor and authorized safety personnel immediately
+      - Review boiler logbook and pressure relief history from control room
+    hazards:
+      - CRITICAL high-energy steam scalding and fatal invisible steam-jet risk
+      - Overpressure/rupture hazard — NEVER tighten pressurized fittings or bypass safety valves
+
+  - failure_mode_id: LIB_BOILER_COMBUSTION_IRREGULARITY
+    name: Possible Combustion, Draft, or Heat-Transfer Anomaly
+    typical_symptoms:
+      - Abnormal flue gas temperature or unstable steam pressure trend
+      - Unusual burner pulsation, soot, or vibration reported
+    visual_signs:
+      - Soot staining around observation port or damper linkage
+      - Heat discoloration on burner throat exterior
+    discriminating_checks:
+      - Verify flame-safeguard alarms and interlock logs with authorized boiler operator
+      - Do NOT bypass combustion interlocks or adjust fuel/air controls without permit
+    hazards:
+      - CRITICAL explosion, carbon monoxide, flash-back, and severe burn hazards
+      - Mandatory escalation to licensed boiler engineer and site safety authority
